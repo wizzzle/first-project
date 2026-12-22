@@ -2,11 +2,23 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#1b1a24">
 <title>Лунная Грядка</title>
 <style>
 html,body{margin:0;height:100%;background:#1b1a24;overflow:hidden;font-family:"Segoe UI",Tahoma,sans-serif;color:#f3ead2}
-canvas{display:block;image-rendering:pixelated}
+canvas{display:block;touch-action:none}
+body{overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#safe{position:fixed;visibility:hidden;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+#pad,#act,#menu{display:none;position:fixed;touch-action:none}
+.touch #act,.touch #menu{display:grid;place-items:center;align-content:center}
+#act{right:calc(18px + env(safe-area-inset-right));bottom:calc(128px + env(safe-area-inset-bottom));width:92px;height:92px;padding:0;border-radius:50%;border-width:4px;font-size:13px;line-height:1.1;box-shadow:0 5px 0 #2a1b12}
+#act.down{transform:translateY(4px);box-shadow:0 1px 0 #2a1b12}
+#act img{width:40px;height:40px;image-rendering:pixelated;pointer-events:none}#act img[hidden]{display:none}
+@media(orientation:landscape){#act{bottom:calc(26px + env(safe-area-inset-bottom))}}
+#menu{right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:44px;height:44px;padding:0;font-size:20px}
+#pad{width:120px;height:120px;margin:-60px;border-radius:50%;background:#2a1b1288;border:3px solid #c89b5c99;pointer-events:none}
+#pad.on{display:block}#pad i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#ffd98acc}
 #ui{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,8,22,.55)}
 #ui.show{display:flex}
 .panel{background:#3b2a1f;border:4px solid #c89b5c;box-shadow:0 0 0 4px #2a1b12,0 12px 40px #000c;border-radius:8px;padding:18px 24px;min-width:340px;max-width:640px;max-height:86vh;overflow:auto}
@@ -26,10 +38,14 @@ button.big{font-size:18px;padding:9px 22px;margin:6px 6px 0 0}
 .gold{color:#ffd24a;font-weight:bold}
 kbd{background:#2a1b12;border:1px solid #c89b5c;border-radius:3px;padding:0 6px;font-size:13px;font-family:inherit}
 table{border-collapse:collapse}td{padding:3px 10px 3px 0;vertical-align:top}
+.order{background:#4d3828;border:2px solid #c89b5c;border-radius:6px;padding:8px 10px;margin:10px 0}
+@media(max-width:640px),(max-height:480px){.panel{box-sizing:border-box;min-width:0;width:calc(100vw - 20px);max-height:calc(100dvh - 24px);padding:14px;-webkit-overflow-scrolling:touch}h1{font-size:30px}.row{flex-wrap:wrap}.row .grow{flex:1 1 calc(100% - 110px)}.row button{flex:1}}
+.touch .panel button{min-height:44px}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
+<div id="safe"></div><div id="pad"><i></i></div><button id="act" aria-label="Действие"><img alt="" hidden><span></span></button><button id="menu" aria-label="Меню">☰</button>
 <div id="ui"><div class="panel" id="panel"></div></div>
 <script>
 'use strict';
@@ -55,9 +71,9 @@ const UPG={
   can:{name:'Лейка «Родник»',cost:650,desc:'Поливает 3×3 и вмещает 40 воды'},
   bed:{name:'Перина из гусиного пуха',cost:900,desc:'Максимальная энергия +40'}
 };
-const PRICE={hay:8,bun:35,chicken:350};
-const HOT=['hoe','can','sickle','seeds','bun'];
-const HOT_NAMES={hoe:'Мотыга',can:'Лейка',sickle:'Серп',seeds:'Семена',bun:'Булочка'};
+const PRICE={hay:8,bun:35,chicken:350,spr:180};
+const HOT=['hoe','can','sickle','seeds','bun','spr'];
+const HOT_NAMES={hoe:'Мотыга',can:'Лейка',sickle:'Серп',seeds:'Семена',bun:'Булочка',spr:'Спринклер'};
 
 // ===== Утилиты =====
 function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -186,6 +202,7 @@ function buildIcons(){
   ICON.can0=can('#4f8fc0','#7ab4e0','#355f80');ICON.can1=can('#d9a036','#f5d27a','#9a6a1a');
   ICON.sickle=mk(16,16,p=>{p(3,11,2,4,'#8a5a35');p(4,10,2,2,'#8a5a35');for(let a=200;a<=360;a+=8){const r=a*Math.PI/180;p(Math.round(9+Math.cos(r)*5),Math.round(8+Math.sin(r)*5),2,2,'#b8c2cc')}p(5,9,2,2,'#7a848d')});
   ICON.bun=mk(16,16,p=>{p(3,7,10,6,'#c98a3e');p(4,6,8,1,'#d9a050');p(5,5,6,1,'#d9a050');p(5,8,2,1,'#f5e0b0');p(9,8,2,1,'#f5e0b0');p(7,6,2,1,'#f5e0b0');p(3,12,10,1,'#9a6428')});
+  ICON.spr=mk(16,16,p=>{p(7,6,2,8,'#7a848d');p(4,13,8,2,'#5a646d');p(3,5,10,2,'#c8d0d8');p(2,4,2,2,'#9aa4ad');p(12,4,2,2,'#9aa4ad');p(7,3,2,2,'#d9a036');p(1,2,1,1,'#7ab8ff');p(14,2,1,1,'#7ab8ff');p(4,1,1,1,'#7ab8ff');p(11,1,1,1,'#7ab8ff')});
   ICON.hay=mk(16,16,p=>{p(3,5,10,9,'#e2c25a');p(3,5,10,1,'#f0d77a');p(3,9,10,2,'#a0703c');for(let x=4;x<13;x+=2)p(x,3+(x%3),1,3,'#e2c25a');p(4,13,8,1,'#c0a040')});
   const egg=(a,b)=>mk(16,16,p=>{p(6,3,4,1,a);p(5,4,6,9,a);p(4,6,8,5,a);p(6,13,4,1,a);p(6,5,1,2,'#fff');p(9,9,2,3,b)});
   ICON.egg=egg('#f8f0dc','#e2d4b8');ICON.gegg=egg('#ffd24a','#d49a1a');
@@ -222,12 +239,42 @@ function newState(){
     inv:{seeds:{turnip:12,carrot:4},crops:{},egg:0,gegg:0,shard:0,hay:0,bun:2},
     water:20,upg:{hoe:0,can:0,bed:0},tiles:{},weeds:{},chickens:0,eggs:0,geggs:0,happy:0,
     px:6.5,py:7.8,dir:0,sel:0,seedSel:'turnip',weather:'sun',shard:null,starAt:1290,starsSeen:0,starsFound:0,
-    today:{earned:0,harvested:0},total:{earned:0,harvested:0},lastHour:6};
-  st=s;for(let i=0;i<45;i++)spawnWeed();return s;
+    today:{earned:0,harvested:0},total:{earned:0,harvested:0,orders:0},lastHour:6,spr:{},goal:0,order:null};
+  s.inv.spr=0;st=s;for(let i=0;i<45;i++)spawnWeed();return s;
 }
+// старые сохранения: добавляем новые поля, уже выполненные цели пропускаем без награды
+function upgradeSave(){st.inv.seeds=st.inv.seeds||{};st.inv.spr=st.inv.spr||0;st.spr=st.spr||{};st.total.orders=st.total.orders||0;st.order=st.order||null;
+  if(st.goal===undefined){st.goal=0;while(GOALS[st.goal]&&GOALS[st.goal].ok())st.goal++}}
+const absDay=()=>((st.year-1)*4+st.season)*SEASON_DAYS+st.day;
+
+// ===== Цели и заказы =====
+const countTiles=fn=>Object.values(st.tiles).filter(fn).length;
+const GOALS=[
+  {t:'Вспаши 3 грядки мотыгой',r:10,ok:()=>st.total.harvested>0||countTiles(()=>true)>=3},
+  {t:'Посади 3 семечка',r:10,ok:()=>st.total.harvested>0||countTiles(t=>t.c)>=3},
+  {t:'Полей 3 посадки',r:10,ok:()=>st.total.harvested>0||countTiles(t=>t.c&&t.w)>=3},
+  {t:'Поспи в доме',r:20,ok:()=>absDay()>1},
+  {t:'Собери 5 плодов',r:50,ok:()=>st.total.harvested>=5},
+  {t:'Заработай 300 монет',r:60,ok:()=>st.total.earned>=300},
+  {t:'Выполни заказ из лавки',r:100,ok:()=>st.total.orders>=1},
+  {t:'Поставь спринклер',r:80,ok:()=>Object.keys(st.spr).length>0},
+  {t:'Купи курочку',r:100,ok:()=>st.chickens>0},
+  {t:'Найди звёздный осколок',r:150,ok:()=>st.starsFound>0},
+  {t:'Заработай 5000 монет',r:300,ok:()=>st.total.earned>=5000},
+  {t:'Купи все улучшения',r:500,ok:()=>Object.keys(UPG).every(k=>st.upg[k])}
+];
+let goalT=0;
+function checkGoal(dt){if((goalT-=dt)>0)return;goalT=.6;const g=GOALS[st.goal];if(!g||!g.ok())return;
+  st.goal++;st.money+=g.r;toast(`Цель выполнена! +${g.r} монет`);chime();if(!GOALS[st.goal])toast('Все цели выполнены. Ты настоящий фермер!')}
+const orderHave=()=>st.order.k==='egg'?st.inv.egg:st.inv.crops[st.order.k]||0;
+const orderName=()=>st.order.k==='egg'?GOODS.egg.name:CROPS[st.order.k].name;
+// заказываем только то, что ещё успеет вырасти в этом сезоне
+function newOrder(){const L=CROP_KEYS.filter(k=>{const c=CROPS[k];return !c.locked&&c.seasons.includes(st.season)&&st.day+c.days<=SEASON_DAYS});if(st.chickens)L.push('egg');
+  if(!L.length)return null;const k=L[Math.random()*L.length|0],n=3+(Math.random()*4|0),c=CROPS[k];
+  return{k,n,reward:Math.round((c?c.sell:GOODS.egg.sell)*n*1.6/5)*5,till:absDay()+(c?c.days:4)+3}}
 const maxE=()=>100+(st.upg.bed?40:0);
 const canCap=()=>st.upg.can?40:20;
-function freeGround(x,y){const k=idx(x,y);return inMap(x,y)&&map[k]===G&&bmap[k]<0&&!st.tiles[k]&&!st.weeds[k]&&!(st.shard&&st.shard.x===x&&st.shard.y===y)}
+function freeGround(x,y){const k=idx(x,y);return inMap(x,y)&&map[k]===G&&bmap[k]<0&&!st.tiles[k]&&!st.weeds[k]&&!st.spr[k]&&!(st.shard&&st.shard.x===x&&st.shard.y===y)}
 function spawnWeed(){for(let i=0;i<20;i++){const x=3+(Math.random()*29|0),y=10+(Math.random()*24|0);if(freeGround(x,y)&&!(x===15||x===16)){st.weeds[idx(x,y)]=1;return}}}
 function pickFreeField(){for(let i=0;i<60;i++){const x=3+(Math.random()*29|0),y=11+(Math.random()*22|0);if(freeGround(x,y))return{x,y}}return{x:12,y:14}}
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(st));return true}catch(e){toast('Не удалось сохранить игру');return false}}
@@ -235,11 +282,12 @@ function loadSave(){try{const raw=localStorage.getItem(SAVE_KEY);if(!raw)return 
 
 // ===== Эффекты =====
 const toasts=[],floats=[],parts=[],chicks=[];let star=null,swing=0,walkT=0,moving=false,flash=0,lowWarned=false;
-function toast(t){toasts.push({t,life:4.5});if(toasts.length>4)toasts.shift()}
+let quiet=false; // при удержании кнопки не сыплем подсказками
+function toast(t){if(quiet)return;const same=toasts.find(o=>o.t===t);if(same){same.life=4.5;return}toasts.push({t,life:4.5});if(toasts.length>4)toasts.shift()}
 function addFloat(x,y,text,col){floats.push({x,y,text,col:col||'#fff',life:1.4})}
 function puff(x,y,col,n){for(let i=0;i<n;i++)parts.push({x:x+Math.random()*.8-.4,y:y+Math.random()*.6-.3,vx:(Math.random()-.5)*2,vy:-Math.random()*2.5,life:.5+Math.random()*.4,col})}
 let actx=null,muted=false;
-function sfx(f,d=.08,type='square',v=.04,slide=0){if(muted)return;try{if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();const t0=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.linearRampToValueAtTime(Math.max(30,f+slide),t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.0001,t0+d);o.connect(g).connect(actx.destination);o.start(t0);o.stop(t0+d+.02)}catch(e){}}
+function sfx(f,d=.08,type='square',v=.04,slide=0){if(muted)return;try{if(!actx)actx=new(window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();const t0=actx.currentTime,o=actx.createOscillator(),g=actx.createGain();o.type=type;o.frequency.setValueAtTime(f,t0);if(slide)o.frequency.linearRampToValueAtTime(Math.max(30,f+slide),t0+d);g.gain.setValueAtTime(v,t0);g.gain.exponentialRampToValueAtTime(.0001,t0+d);o.connect(g).connect(actx.destination);o.start(t0);o.stop(t0+d+.02)}catch(e){}}
 function chime(){[660,880,1320].forEach((f,i)=>setTimeout(()=>sfx(f,.18,'triangle',.05),i*90))}
 function syncChickens(){while(chicks.length<st.chickens)chicks.push({x:36+Math.random()*4,y:4+Math.random()*3,tx:38,ty:5,t:0,flip:false,br:chicks.length%2===1,f:0});chicks.length=st.chickens}
 
@@ -248,7 +296,7 @@ function facing(){const d=DIRS[st.dir];return{x:Math.floor(st.px+d[0]*.75),y:Mat
 function area(f,big){if(!big)return[f];const a=[];for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)a.push({x:f.x+dx,y:f.y+dy});return a}
 function tired(cost){if(st.energy<cost){toast('Нет сил… Съешь булочку (5) или иди спать.');sfx(110,.25,'sawtooth',.04);return true}return false}
 function spend(cost){st.energy=Math.max(0,st.energy-cost);if(st.energy<20&&!lowWarned){lowWarned=true;toast('Ты устаёшь. Пора бы отдохнуть.')}}
-function canTill(x,y){const k=idx(x,y);return inMap(x,y)&&map[k]===G&&bmap[k]<0&&!st.tiles[k]&&!st.weeds[k]&&!(x>=YARD.x0&&x<=YARD.x1&&y>=YARD.y0&&y<=YARD.y1)}
+function canTill(x,y){const k=idx(x,y);return inMap(x,y)&&map[k]===G&&bmap[k]<0&&!st.tiles[k]&&!st.weeds[k]&&!st.spr[k]&&!(x>=YARD.x0&&x<=YARD.x1&&y>=YARD.y0&&y<=YARD.y1)}
 function isRipe(c){return c&&c.t!=='dead'&&c.age>=CROPS[c.t].days}
 function cropStage(c){if(c.t==='dead')return 1;const d=CROPS[c.t].days;return c.age>=d?3:c.age===0?0:c.age<d/2?1:2}
 function seedTypes(){return CROP_KEYS.filter(k=>(st.inv.seeds[k]||0)>0)}
@@ -260,7 +308,8 @@ function harvest(k){const t=st.tiles[k],c=t.c,def=CROPS[c.t],n=def.regrow?2+(Mat
 function useTool(){
   if(swing>0||!st)return;const f=facing();
   if(inMap(f.x,f.y)&&bmap[idx(f.x,f.y)]>=0){interact();return}
-  const item=HOT[st.sel];
+  const item=HOT[st.sel],here=inMap(f.x,f.y)&&st.tiles[idx(f.x,f.y)];
+  if(here&&isRipe(here.c)&&item!=='bun'){harvest(idx(f.x,f.y));swing=.22;return}
   if(item==='hoe'){const big=st.upg.hoe>0,cost=big?4:2;let blocked=false;
     const L=area(f,big).filter(t=>{if(inMap(t.x,t.y)&&st.weeds[idx(t.x,t.y)])blocked=true;return canTill(t.x,t.y)});
     if(!L.length){toast(blocked?'Сначала скоси сорняк серпом (3)':'Здесь не вскопать');return}
@@ -275,7 +324,7 @@ function useTool(){
       for(const t of L){st.tiles[idx(t.x,t.y)].w=1;puff(t.x+.5,t.y+.4,'#7ab8ff',5)}sfx(900,.12,'sine',.03,-500)}}
   else if(item==='sickle'){const k=idx(f.x,f.y),t=inMap(f.x,f.y)&&st.tiles[k];
     if(inMap(f.x,f.y)&&st.weeds[k]){if(tired(1))return;spend(1);delete st.weeds[k];st.inv.hay++;addFloat(f.x+.5,f.y,'+1 Сено','#f0d77a');puff(f.x+.5,f.y+.6,'#5aa83e',8);sfx(1200,.05,'sawtooth',.03,-800)}
-    else if(t&&isRipe(t.c))harvest(k);
+    else if(st.spr[k]){delete st.spr[k];st.inv.spr++;addFloat(f.x+.5,f.y,'+1 Спринклер','#c8d0d8');sfx(300,.06)}
     else if(t&&t.c&&t.c.t==='dead'){t.c=null;puff(f.x+.5,f.y+.6,'#7a5a3a',6);sfx(300,.06)}
     else{toast(t&&t.c?'Ещё не созрело':'Нечего косить');return}}
   else if(item==='seeds'){const k=idx(f.x,f.y),t=inMap(f.x,f.y)&&st.tiles[k];
@@ -284,11 +333,17 @@ function useTool(){
     if(t.c){toast('Здесь уже растёт '+(t.c.t==='dead'?'засохшее растение':CROPS[t.c.t].name.toLowerCase()));return}
     const def=CROPS[st.seedSel];if(!def.seasons.includes(st.season)){toast(`${def.name} не растёт в сезон «${SEASONS[st.season]}»`);return}
     st.inv.seeds[st.seedSel]--;t.c={t:st.seedSel,age:0};puff(f.x+.5,f.y+.6,'#e8d6a0',4);sfx(600,.05,'triangle',.04,200)}
+  else if(item==='spr'){const k=idx(f.x,f.y),t=inMap(f.x,f.y)&&st.tiles[k];
+    if(st.inv.spr<=0){toast('Спринклеров нет. Их продают в лавке');return}
+    if(!(t&&!t.c)&&!canTill(f.x,f.y)){toast('Сюда спринклер не поставить');return}
+    if(st.shard&&st.shard.x===f.x&&st.shard.y===f.y){toast('Сначала подбери осколок');return}
+    delete st.tiles[k];st.spr[k]=1;st.inv.spr--;sprinkle(k);sfx(420,.12,'triangle',.05,200)}
   else if(item==='bun'){if(!(st.inv.bun>0)){toast('Булочек нет. В лавке их пекут каждый день!');return}
     if(st.energy>=maxE()){toast('Ты и так полон сил');return}
     st.inv.bun--;st.energy=Math.min(maxE(),st.energy+40);addFloat(st.px,st.py-1.4,'+40 энергии','#9fff8a');sfx(500,.08,'triangle',.05,300);lowWarned=false}
   swing=.22;
 }
+function sprinkle(k){for(const a of area({x:k%W,y:k/W|0},true)){const t=inMap(a.x,a.y)&&st.tiles[idx(a.x,a.y)];if(t&&!t.w){t.w=1;puff(a.x+.5,a.y+.4,'#7ab8ff',3)}}}
 function interactTarget(){const f=facing(),d=DIRS[st.dir];
   for(const t of [f,{x:f.x+d[0],y:f.y+d[1]}]){if(!inMap(t.x,t.y))continue;const b=bmap[idx(t.x,t.y)];if(b>=0)return{kind:BUILD[b].k};
     if(st.shard&&st.shard.x===t.x&&st.shard.y===t.y)return{kind:'shard'}}
@@ -318,6 +373,9 @@ function newDay(passedOut){
     ev.push(`Наступает ${SEASONS[st.season].toLowerCase()}!`+(died?` ${died} растений не пережили смену сезона.`:'')+' В лавке новые семена.')}
   st.weather=st.season===3?(Math.random()<.45?'snow':'sun'):(Math.random()<.22?'rain':'sun');
   if(st.weather==='rain'){for(const k in st.tiles)st.tiles[k].w=1;ev.push('Сегодня дождь — грядки польются сами.')}
+  const wet=Object.keys(st.spr).length;if(wet){for(const k in st.spr)sprinkle(+k);parts.length=0;if(st.weather!=='rain')ev.push('Спринклеры полили грядки вокруг себя.')}
+  if(st.order&&absDay()>st.order.till){ev.push('Срок заказа вышел. Ничего страшного, будет новый.');st.order=null}
+  if(!st.order){st.order=newOrder();if(st.order)ev.push(`В лавке новый заказ: ${orderName()} ×${st.order.n} за ${st.order.reward} монет.`)}
   if(st.season!==3)for(let i=0;i<5;i++)spawnWeed();
   st.energy=passedOut?Math.round(maxE()*.6):maxE();lowWarned=false;
   if(passedOut){const loss=Math.min(150,Math.floor(st.money*.1));st.money-=loss;ev.unshift(`Ты уснул прямо на улице в 2:00… Соседи донесли тебя до дома. Потеряно ${loss} монет.`)}
@@ -329,13 +387,15 @@ function newDay(passedOut){
 // ===== Интерфейс (DOM) =====
 const ui=document.getElementById('ui'),panel=document.getElementById('panel');
 let panelOnAct=null,panelEnter=null,panelClosable=true;
-function openPanel(html,onAct,opts={}){panel.innerHTML=html;panelOnAct=onAct;panelEnter=opts.enter||null;panelClosable=opts.closable!==false;ui.classList.add('show');keysClear()}
+function openPanel(html,onAct,opts={}){panel.innerHTML=TOUCH?html.replace(/ \((Esc|Enter)\)/g,''):html;panel.scrollTop=0;panelOnAct=onAct;panelEnter=opts.enter||null;panelClosable=opts.closable!==false;ui.classList.add('show');keysClear()}
 function closePanel(){ui.classList.remove('show');panelOnAct=null;panelEnter=null}
 const isOpen=()=>ui.classList.contains('show');
 panel.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const a=b.dataset.a;if(a==='close'){closePanel();return}if(panelOnAct)panelOnAct(a,b.dataset)});
 const img=k=>`<img src="${iconURL(k)}" alt="">`;
 function openShop(){
-  const s=st.season;let h=`<h2>Лавка тётушки Ольхи</h2><p class="muted">«Всё свежее, всё к сезону! Сейчас — ${SEASONS[s].toLowerCase()}.»</p><p>Монет: <span class="gold">${st.money}</span></p><h3>Семена</h3>`;
+  const s=st.season;let h=`<h2>Лавка тётушки Ольхи</h2><p class="muted">«Всё свежее, всё к сезону! Сейчас — ${SEASONS[s].toLowerCase()}.»</p><p>Монет: <span class="gold">${st.money}</span></p>`;
+  if(st.order){const o=st.order,have=orderHave(),left=o.till-absDay();h+=`<div class="order"><b>Заказ: ${orderName()} ×${o.n}</b><br><span class="muted">У тебя ${Math.min(have,o.n)} из ${o.n} · ${left?`осталось дней: ${left}`:'последний день'}</span><div class="btns"><button data-a="order" ${have<o.n?'disabled':''}>Сдать за ${o.reward} монет</button></div></div>`}
+  h+='<h3>Семена</h3>';
   for(const k of CROP_KEYS){const c=CROPS[k];if(!c.seasons.includes(s)||(c.locked&&!st.moonUnlocked))continue;
     h+=`<div class="row">${img('s_'+k)}<div class="grow"><b>${c.name}</b> <span class="muted">· ${c.days} дн.${c.regrow?`, плодоносит каждые ${c.regrow} дн.`:''} · продажа ${c.sell}</span><br><span class="muted">У тебя: ${st.inv.seeds[k]||0}</span></div><span class="gold">${c.seed}</span>
     <button data-a="seed" data-k="${k}" data-n="1" ${st.money<c.seed?'disabled':''}>×1</button><button data-a="seed" data-k="${k}" data-n="5" ${st.money<c.seed*5?'disabled':''}>×5</button></div>`}
@@ -344,6 +404,7 @@ function openShop(){
   <div class="row">${img('hay')}<div class="grow"><b>Сено</b> <span class="muted">· корм для кур · у тебя: ${st.inv.hay}</span></div><span class="gold">${PRICE.hay}</span><button data-a="hay" data-n="1" ${st.money<PRICE.hay?'disabled':''}>×1</button><button data-a="hay" data-n="10" ${st.money<PRICE.hay*10?'disabled':''}>×10</button></div>
   <div class="row">${img('bun')}<div class="grow"><b>Булочка с маком</b> <span class="muted">· +40 энергии · у тебя: ${st.inv.bun}</span></div><span class="gold">${PRICE.bun}</span><button data-a="bun" ${st.money<PRICE.bun?'disabled':''}>Купить</button></div>
   <div class="row">${img('egg')}<div class="grow"><b>Курочка</b> <span class="muted">· несёт яйца · кур: ${st.chickens}/${MAX_CHICKENS}</span></div><span class="gold">${PRICE.chicken}</span><button data-a="chicken" ${st.money<PRICE.chicken||st.chickens>=MAX_CHICKENS?'disabled':''}>Купить</button></div>
+  <div class="row">${img('spr')}<div class="grow"><b>Спринклер</b> <span class="muted">· каждое утро поливает 3×3 вокруг себя · у тебя: ${st.inv.spr}</span></div><span class="gold">${PRICE.spr}</span><button data-a="spr" ${st.money<PRICE.spr?'disabled':''}>Купить</button></div>
   <h3>Улучшения</h3>`;
   for(const k in UPG){const u=UPG[k];h+=`<div class="row">${img(k==='hoe'?'hoe':k==='can'?'can1':'bun')}<div class="grow"><b>${u.name}</b><br><span class="muted">${u.desc}</span></div>${st.upg[k]?'<span class="muted">куплено ✓</span>':`<span class="gold">${u.cost}</span><button data-a="upg" data-k="${k}" ${st.money<u.cost?'disabled':''}>Купить</button>`}</div>`}
   h+=`<div class="btns"><button data-a="close">Уйти (Esc)</button></div>`;
@@ -351,6 +412,9 @@ function openShop(){
     if(a==='seed'){const c=CROPS[d.k];if(st.money>=c.seed*n){st.money-=c.seed*n;st.inv.seeds[d.k]=(st.inv.seeds[d.k]||0)+n;st.seedSel=d.k}}
     else if(a==='hay'&&st.money>=PRICE.hay*n){st.money-=PRICE.hay*n;st.inv.hay+=n}
     else if(a==='bun'&&st.money>=PRICE.bun){st.money-=PRICE.bun;st.inv.bun++}
+    else if(a==='spr'&&st.money>=PRICE.spr){st.money-=PRICE.spr;st.inv.spr++}
+    else if(a==='order'&&st.order&&orderHave()>=st.order.n){const o=st.order;if(o.k==='egg')st.inv.egg-=o.n;else st.inv.crops[o.k]-=o.n;
+      st.money+=o.reward;st.today.earned+=o.reward;st.total.earned+=o.reward;st.total.orders++;st.order=null;toast(`Заказ сдан! +${o.reward} монет`);chime()}
     else if(a==='chicken'&&st.money>=PRICE.chicken&&st.chickens<MAX_CHICKENS){st.money-=PRICE.chicken;st.chickens++;syncChickens();toast('Новая курочка уже в загоне у курятника!')}
     else if(a==='upg'){const u=UPG[d.k];if(!st.upg[d.k]&&st.money>=u.cost){st.money-=u.cost;st.upg[d.k]=1;if(d.k==='can')st.water=canCap();if(d.k==='bed')st.energy+=40;toast(u.name+' — твоё!');chime()}}
     sfx(880,.06,'square',.03);const sc=panel.scrollTop;openShop();panel.scrollTop=sc})}
@@ -383,25 +447,29 @@ function showSummary(sum){
   <div class="btns"><button class="big" data-a="go">Новый день (Enter)</button></div>`;
   openPanel(h,a=>{if(a==='go')closePanel()},{enter:closePanel,closable:true});chime()}
 const weatherName=()=>({sun:st.season===3?'морозно и ясно':'солнечно',rain:'дождь',snow:'снегопад'})[st.weather];
-function helpHTML(){return `<table>
+function helpHTML(){return (TOUCH?`<table>
+<tr><td><b>Ходить</b></td><td>проведи пальцем по полю</td></tr>
+<tr><td><b>Действие</b></td><td>круглая кнопка справа, её можно держать</td></tr>
+<tr><td><b>Предметы</b></td><td>нажми на ячейку внизу</td></tr>
+<tr><td><b>Другие семена</b></td><td>нажми на семена ещё раз</td></tr></table>`:`<table>
 <tr><td><kbd>W A S D</kbd> / стрелки</td><td>ходить</td></tr>
-<tr><td><kbd>Пробел</kbd></td><td>использовать предмет из хотбара</td></tr>
+<tr><td><kbd>Пробел</kbd></td><td>использовать предмет, можно держать</td></tr>
 <tr><td><kbd>E</kbd> / <kbd>Enter</kbd></td><td>взаимодействие: дом (сон), ящик (продажа), лавка, курятник, сбор урожая</td></tr>
-<tr><td><kbd>1</kbd>–<kbd>5</kbd>, колесо мыши</td><td>выбор: мотыга, лейка, серп, семена, булочка</td></tr>
+<tr><td><kbd>1</kbd>–<kbd>6</kbd>, колесо мыши</td><td>выбор: мотыга, лейка, серп, семена, булочка, спринклер</td></tr>
 <tr><td><kbd>Q</kbd></td><td>сменить тип семян</td></tr>
-<tr><td><kbd>H</kbd> · <kbd>M</kbd></td><td>справка · звук вкл/выкл</td></tr></table>
-<p class="muted">Цикл: вспаши мотыгой → посади семена → полей (лейку наполняй у пруда) → поспи → когда созреет, собери серпом или <kbd>E</kbd> → продай в ящике у дома. Растения растут только в те дни, когда их полили. Каждый сезон — ${SEASON_DAYS} дней, вне сезона посевы гибнут. В 2:00 ночи ты свалишься от усталости.</p>
-<p class="muted">Сорняки, скошенные серпом, дают сено для кур. Ночью иногда падают звёзды…</p>`}
-function openHelp(){openPanel(`<h2>Как играть</h2>${helpHTML()}<div class="btns"><button data-a="close">Понятно (Esc)</button></div>`,null,{enter:closePanel})}
+<tr><td><kbd>H</kbd> · <kbd>M</kbd></td><td>справка · звук вкл/выкл</td></tr></table>`)+`
+<p class="muted">Цикл: вспаши мотыгой → посади семена → полей (лейку наполняй у пруда) → поспи → когда созреет, собери любым инструментом → продай в ящике у дома. Растения растут только в те дни, когда их полили. Каждый сезон — ${SEASON_DAYS} дней, вне сезона посевы гибнут. В 2:00 ночи ты свалишься от усталости.</p>
+<p class="muted">Сорняки, скошенные серпом, дают сено для кур. Ночью иногда падают звёзды… Спринклер можно убрать серпом.</p>`}
+function openHelp(){openPanel(`<h2>Как играть</h2>${helpHTML()}<div class="btns"><button data-a="close">Понятно (Esc)</button><button data-a="mute">${muted?'Включить звук':'Выключить звук'}</button></div>`,a=>{if(a==='mute'){muted=!muted;openHelp()}},{enter:closePanel})}
 function openTitle(){const has=!!loadSave();
   openPanel(`<h1>☾ Лунная Грядка</h1><p class="muted">Маленькая ферма у тихого пруда. Старый дом, ржавая мотыга, горсть семян — и звёзды, которые иногда падают прямо на грядки.</p>
   <div class="btns">${has?'<button class="big" data-a="cont">Продолжить</button>':''}<button class="big" data-a="new">Новая игра</button></div><h3>Управление</h3>${helpHTML()}`,
-  a=>{if(a==='cont'){const s=loadSave();if(s){st=s;st.inv.seeds=st.inv.seeds||{};syncChickens();started=true;closePanel();toast(`С возвращением! ${SEASONS[st.season]}, день ${st.day}.`)}}
-    if(a==='new'){newState();syncChickens();started=true;closePanel();toast('Добро пожаловать на «Лунную Грядку»!');setTimeout(()=>toast('Вспаши землю мотыгой (1), посади репку (4) и полей (2).'),1600)}},
+  a=>{if(a==='cont'){const s=loadSave();if(s){st=s;upgradeSave();syncChickens();started=true;closePanel();toast(`С возвращением! ${SEASONS[st.season]}, день ${st.day}.`)}}
+    if(a==='new'){newState();syncChickens();started=true;closePanel();toast('Добро пожаловать на «Лунную Грядку»!');setTimeout(()=>toast('Цель слева подскажет, что делать дальше.'),1600)}},
   {closable:false,enter:()=>{const b=panel.querySelector('button');if(b)b.click()}})}
 
 // ===== Ввод =====
-const keys={};function keysClear(){for(const k in keys)keys[k]=false}
+const keys={};function keysClear(){for(const k in keys)keys[k]=false;joyEnd();release()}
 const kd=c=>!!keys[c];
 addEventListener('keydown',e=>{
   if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Tab'].includes(e.code))e.preventDefault();
@@ -409,20 +477,55 @@ addEventListener('keydown',e=>{
   keys[e.code]=true;if(e.repeat)return;
   if(e.code==='Space')useTool();
   else if(e.code==='KeyE'||e.code==='Enter')interact();
-  else if(/^Digit[1-5]$/.test(e.code)){st.sel=+e.code[5]-1;sfx(520,.04)}
+  else if(/^Digit[1-6]$/.test(e.code)){st.sel=+e.code[5]-1;sfx(520,.04)}
   else if(e.code==='KeyQ')cycleSeed();
   else if(e.code==='KeyH'||e.code==='Escape')openHelp();
   else if(e.code==='KeyM'){muted=!muted;toast(muted?'Звук выключен':'Звук включён')}});
 addEventListener('keyup',e=>{keys[e.code]=false});
 addEventListener('blur',keysClear);
+// ===== Телефон: джойстик и кнопка действия =====
+let TOUCH=matchMedia('(pointer:coarse)').matches,joy=null,held=false;
+const pad=document.getElementById('pad'),knob=pad.firstElementChild,act=document.getElementById('act'),JOY_R=46;
+function setTouch(on){TOUCH=on;document.body.classList.toggle('touch',on)}
+setTouch(TOUCH);
+function joyEnd(){joy=null;pad.classList.remove('on')}
+function release(){held=false;act.classList.remove('down')}
+function doAction(){if(isOpen()||!st)return;if(interactTarget())interact();else useTool()}
+act.addEventListener('pointerdown',e=>{e.preventDefault();act.setPointerCapture(e.pointerId);held=true;act.classList.add('down');doAction()});
+for(const n of ['pointerup','pointercancel','lostpointercapture'])act.addEventListener(n,release);
+document.getElementById('menu').addEventListener('click',()=>{if(!isOpen())openHelp()});
+addEventListener('contextmenu',e=>{if(TOUCH)e.preventDefault()});
+const ACT={hoe:'Копать',can:'Полить',sickle:'Косить',seeds:'Сажать',bun:'Съесть',spr:'Ставить'};
+const ACT_AT={house:'Спать',box:'Продать',shop:'Лавка',coop:'Куры',shard:'Поднять',ripe:'Собрать'};
+let actKey='';
+function updateAct(){if(!TOUCH||!st)return;const tg=interactTarget(),it=HOT[st.sel],f=facing(),pond=it==='can'&&inMap(f.x,f.y)&&map[idx(f.x,f.y)]===WATER;
+  const ic=tg?'':it==='seeds'?'s_'+st.seedSel:it==='can'?'can'+st.upg.can:it,label=tg?ACT_AT[tg.kind]:pond?'Набрать':ACT[it];
+  if(actKey===ic+label)return;actKey=ic+label;const im=act.querySelector('img');im.hidden=!ic;if(ic)im.src=iconURL(ic);act.querySelector('span').textContent=label;act.style.fontSize=ic?'13px':'16px'}
 const cv=document.getElementById('c'),ctx=cv.getContext('2d');
 addEventListener('wheel',e=>{if(isOpen()||!st)return;st.sel=(st.sel+(e.deltaY>0?1:HOT.length-1))%HOT.length},{passive:true});
 let hotRects=[];
-cv.addEventListener('mousedown',e=>{for(const r of hotRects)if(e.clientX>=r.x&&e.clientX<=r.x+r.w&&e.clientY>=r.y&&e.clientY<=r.y+r.h){st.sel=r.i;if(r.i===3&&e.button===0&&st.sel===3)cycleSeed();return}});
-function resize(){cv.width=innerWidth;cv.height=innerHeight;ctx.imageSmoothingEnabled=false}
+function hotAt(e){const x=e.clientX/ZC,y=e.clientY/ZC;return hotRects.find(r=>x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h)}
+cv.addEventListener('pointerdown',e=>{
+  if(e.pointerType==='touch'&&!TOUCH){setTouch(true);resize()}
+  if(isOpen()||!st)return;const h=hotAt(e);
+  if(h){if(h.i===3&&st.sel===3)cycleSeed();else{st.sel=h.i;sfx(520,.04)}return}
+  if(e.pointerType==='mouse'||joy)return;
+  cv.setPointerCapture(e.pointerId);joy={id:e.pointerId,x0:e.clientX,y0:e.clientY,x:0,y:0};
+  pad.style.left=e.clientX+'px';pad.style.top=e.clientY+'px';knob.style.transform='';pad.classList.add('on')});
+cv.addEventListener('pointermove',e=>{if(!joy||joy.id!==e.pointerId)return;
+  let x=e.clientX-joy.x0,y=e.clientY-joy.y0;const l=Math.hypot(x,y);if(l>JOY_R){x*=JOY_R/l;y*=JOY_R/l}
+  joy.x=x/JOY_R;joy.y=y/JOY_R;knob.style.transform=`translate(${x}px,${y}px)`});
+for(const n of ['pointerup','pointercancel'])cv.addEventListener(n,e=>{if(joy&&joy.id===e.pointerId)joyEnd()});
+// VW и VH: размер экрана в игровых единицах, K: пикселей экрана в одной единице (плитка всегда целая, без швов)
+let VW=0,VH=0,K=1,ZC=1,SAFE_T=0,SAFE_B=0;
+function resize(){const dpr=Math.min(window.devicePixelRatio||1,2),zoom=TOUCH?clamp(Math.min(innerWidth,innerHeight)/500,.62,1):1;
+  K=Math.round(TS*zoom*dpr)/TS;ZC=K/dpr;cv.width=Math.round(innerWidth*dpr);cv.height=Math.round(innerHeight*dpr);cv.style.width=innerWidth+'px';cv.style.height=innerHeight+'px';
+  VW=cv.width/K;VH=cv.height/K;const cs=getComputedStyle(document.getElementById('safe'));SAFE_T=(parseFloat(cs.paddingTop)||0)/ZC;SAFE_B=(parseFloat(cs.paddingBottom)||0)/ZC}
 addEventListener('resize',resize);resize();
 let started=false;
-addEventListener('beforeunload',()=>{if(st&&started)save()});
+const saveNow=()=>{if(st&&started)save()};
+addEventListener('beforeunload',saveNow);addEventListener('pagehide',saveNow);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){saveNow();keysClear()}});
 
 // ===== Обновление =====
 function collide(x,y){for(const[cx,cy]of[[x-.3,y-.25],[x+.3,y-.25],[x-.3,y-.02],[x+.3,y-.02]])if(solidTile(Math.floor(cx),Math.floor(cy)))return true;return false}
@@ -434,11 +537,13 @@ function update(dt){
   if(st.starAt>0&&st.time>=st.starAt&&!star&&!st.shard){const t=pickFreeField();star={t:0,tx:t.x,ty:t.y};st.starAt=-1;sfx(1600,1.2,'sine',.03,-1200)}
   if(star){star.t+=dt;if(star.t>=1.4){st.shard={x:star.tx,y:star.ty};st.starsSeen++;star=null;flash=1;sfx(220,.4,'triangle',.06,-150);toast('✦ Падающая звезда упала на поле! Найди мерцающий осколок.')}}
   flash=Math.max(0,flash-dt*1.5);
-  swing=Math.max(0,swing-dt);
+  swing=Math.max(0,swing-dt);checkGoal(dt);
+  if((held||kd('Space'))&&swing<=0&&HOT[st.sel]!=='bun'){const tg=interactTarget();if(!tg||tg.kind==='ripe'){quiet=true;useTool();quiet=false}}
   let dx=0,dy=0;
   if(kd('KeyW')||kd('ArrowUp'))dy--;if(kd('KeyS')||kd('ArrowDown'))dy++;if(kd('KeyA')||kd('ArrowLeft'))dx--;if(kd('KeyD')||kd('ArrowRight'))dx++;
+  let pace=1;if(joy){const l=Math.hypot(joy.x,joy.y);if(l>.22){dx=joy.x;dy=joy.y;pace=clamp(l*1.15,.45,1)}}
   moving=!!(dx||dy)&&swing<=0;
-  if(moving){const l=Math.hypot(dx,dy),sp=(st.energy<10?3.2:4.6)*dt;dx/=l;dy/=l;
+  if(moving){const l=Math.hypot(dx,dy),sp=(st.energy<10?3.2:4.6)*dt*pace;dx/=l;dy/=l;
     st.dir=Math.abs(dx)>Math.abs(dy)?(dx>0?3:2):(dy>0?0:1);
     const nx=st.px+dx*sp;if(!collide(nx,st.py))st.px=nx;const ny=st.py+dy*sp;if(!collide(st.px,ny))st.py=ny;walkT+=dt}
   for(const c of chicks){c.t-=dt;if(c.t<=0){c.tx=YARD.x0+1.3+Math.random()*(YARD.x1-YARD.x0-2.6);c.ty=YARD.y0+1.5+Math.random()*(YARD.y1-YARD.y0-2.2);c.t=2+Math.random()*4}
@@ -450,7 +555,7 @@ function update(dt){
 }
 function darkness(t){if(t<420)return .5*(420-t)/60;if(t<1080)return 0;if(t<1260)return .6*(t-1080)/180;return .6+.14*Math.min(1,(t-1260)/180)}
 function updateWeatherFx(dt){
-  const w=cv.width,h=cv.height,night=darkness(st.time)>.35;
+  const w=VW,h=VH,night=darkness(st.time)>.35;
   const want=st.weather==='rain'?160:st.weather==='snow'?120:st.season===2?18:(night&&st.season<2?28:0);
   const kind=st.weather==='rain'?'rain':st.weather==='snow'?'snow':st.season===2?'leaf':'fly';
   for(let i=weatherFx.length-1;i>=0;i--)if(weatherFx[i].k!==kind)weatherFx.splice(i,1);
@@ -468,10 +573,10 @@ function updateWeatherFx(dt){
 const light=document.createElement('canvas'),lctx=light.getContext('2d');
 let camX=0,camY=0;
 function render(time){
-  const w=cv.width,h=cv.height;ctx.imageSmoothingEnabled=false;ctx.fillStyle='#1b1a24';ctx.fillRect(0,0,w,h);if(!st)return;
+  const w=VW,h=VH;ctx.setTransform(K,0,0,K,0,0);ctx.imageSmoothingEnabled=false;ctx.fillStyle='#1b1a24';ctx.fillRect(0,0,w,h);if(!st)return;
   const s=st.season,X=TEX[s];
   camX=W*TS<=w?(W*TS-w)/2:clamp(st.px*TS-w/2,0,W*TS-w);camY=H*TS<=h?(H*TS-h)/2:clamp(st.py*TS-h/2,0,H*TS-h);
-  camX=Math.round(camX);camY=Math.round(camY);
+  camX=Math.round(camX*K)/K;camY=Math.round(camY*K)/K;
   ctx.save();ctx.translate(-camX,-camY);
   const x0=Math.max(0,Math.floor(camX/TS)),y0=Math.max(0,Math.floor(camY/TS)),x1=Math.min(W-1,Math.floor((camX+w)/TS)),y1=Math.min(H-1,Math.floor((camY+h)/TS)+1);
   const wf=Math.floor(time*2)%3;
@@ -479,11 +584,12 @@ function render(time){
     if(t===PATH)tex=X.path;else if(t===SAND)tex=X.sand;else if(t===WATER)tex=X.water[(wf+x+y)%3];else{const hh=hash(x,y);tex=X.grass[hh%10===0?3:hh%3]}
     ctx.drawImage(tex,px,py,TS,TS);
     const tl=st.tiles[k];if(tl){ctx.drawImage(tl.w?TEX.wet:TEX.tilled,px,py,TS,TS);if(tl.c)ctx.drawImage(TEX.crop[tl.c.t][cropStage(tl.c)],px,py,TS,TS)}
-    if(st.weeds[k])ctx.drawImage(X.weed,px,py,TS,TS)}
+    if(st.weeds[k])ctx.drawImage(X.weed,px,py,TS,TS);
+    if(st.spr[k])ctx.drawImage(ICON.spr,px+4,py+2,TS-8,TS-8)}
   if(st.shard){const b=Math.sin(time*4)*4;ctx.drawImage(ICON.shard,st.shard.x*TS+6,st.shard.y*TS+b,TS*.75,TS*.75);
     ctx.fillStyle='rgba(200,245,255,'+(.5+.5*Math.sin(time*7))+')';ctx.fillRect(st.shard.x*TS+4+((time*30)%30),st.shard.y*TS+6,3,3)}
   // курсор
-  const f=facing(),it=HOT[st.sel],big=(it==='hoe'&&st.upg.hoe)||(it==='can'&&st.upg.can);
+  const f=facing(),it=HOT[st.sel],big=(it==='hoe'&&st.upg.hoe)||(it==='can'&&st.upg.can)||it==='spr';
   ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=2;for(const a of area(f,big))ctx.strokeRect(a.x*TS+2,a.y*TS+2,TS-4,TS-4);
   // объекты по Y
   const objs=[];
@@ -499,7 +605,7 @@ function render(time){
   objs.sort((a,b)=>a.y-b.y);for(const o of objs)o.d();
   for(const p of parts){ctx.fillStyle=p.col;ctx.fillRect(p.x*TS-2,p.y*TS-2,5,5)}
   // свет
-  if(dk>0){lctx.globalCompositeOperation='source-over';if(light.width!==w||light.height!==h){light.width=w;light.height=h}
+  if(dk>0){lctx.globalCompositeOperation='source-over';const lw=Math.ceil(w),lh=Math.ceil(h);if(light.width!==lw||light.height!==lh){light.width=lw;light.height=lh}
     lctx.clearRect(0,0,w,h);lctx.fillStyle=`rgba(12,14,46,${Math.min(.8,dk)})`;lctx.fillRect(0,0,w,h);lctx.globalCompositeOperation='destination-out';
     const hole=(x,y,r,a)=>{const g=lctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(0,0,0,${a})`);g.addColorStop(1,'rgba(0,0,0,0)');lctx.fillStyle=g;lctx.fillRect(x-r,y-r,r*2,r*2)};
     hole(st.px*TS-camX,(st.py-.6)*TS-camY,TS*2.6,.75);
@@ -535,24 +641,32 @@ function drawWeatherFx(){for(const p of weatherFx){
 function box(x,y,w,h){ctx.fillStyle='rgba(43,29,20,.9)';rr(x,y,w,h,8);ctx.fill();ctx.strokeStyle='#c89b5c';ctx.lineWidth=3;ctx.stroke()}
 function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 function txt(t,x,y,col,size,bold){ctx.font=`${bold?'bold ':''}${size||15}px "Segoe UI",sans-serif`;ctx.fillStyle='#1a100a';ctx.fillText(t,x+1,y+1);ctx.fillStyle=col||'#f3ead2';ctx.fillText(t,x,y)}
+function wrap(t,max,size){ctx.font=`bold ${size}px "Segoe UI",sans-serif`;const L=[''];for(const word of t.split(' ')){const n=L[L.length-1]?L[L.length-1]+' '+word:word;if(L[L.length-1]&&ctx.measureText(n).width>max)L.push(word);else L[L.length-1]=n}return L}
 function drawHUD(){
-  const w=cv.width,h=cv.height;
+  const w=VW,h=VH-SAFE_B;ctx.save();ctx.translate(0,SAFE_T);
   // дата/время/деньги
   box(12,12,250,104);
   const tm=Math.floor(st.time)%1440,hh=Math.floor(tm/60),mm=Math.floor(tm%60/10)*10;
   txt(`${SEASONS[st.season]}, день ${st.day}`,26,38,'#ffd98a',19,true);txt(`год ${st.year}`,200,38,'#c7b48f',13);
   txt(`${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')}`,26,70,'#fff',26,true);
-  const wi=st.weather==='rain'?'☂ дождь':st.weather==='snow'?'❄ снег':(darkness(st.time)>.35?'☾ ночь':'☀ ясно');txt(wi,110,68,'#cfe6ff',15);
+  const wi=st.weather==='rain'?'☂ дождь':st.weather==='snow'?'❄ снег':(st.time<420?'☀ рассвет':darkness(st.time)>.35?'☾ ночь':'☀ ясно');txt(wi,110,68,'#cfe6ff',15);
   // полоса дня
   const p=clamp((st.time-DAY_START)/(DAY_END-DAY_START),0,1);ctx.fillStyle='#2a1b12';ctx.fillRect(26,78,222,6);ctx.fillStyle=p>.8?'#e05a4a':'#e8c25a';ctx.fillRect(26,78,222*p,6);
   ctx.drawImage(ICON.coin,24,88,22,22);txt(String(st.money),50,105,'#ffd24a',18,true);
-  // энергия
-  const eh=160,ex=w-50,ey=h-eh-24;box(ex-8,ey-26,44,eh+40);txt('Э',ex+7,ey-7,'#ffd98a',15,true);
-  ctx.fillStyle='#2a1b12';ctx.fillRect(ex,ey,28,eh);const er=st.energy/maxE();ctx.fillStyle=er>.5?'#6ccf4a':er>.2?'#e8c25a':'#e05a4a';ctx.fillRect(ex,ey+eh*(1-er),28,eh*er);
+  // энергия: на телефоне полоса сверху, чтобы не мешать кнопке
+  const er=st.energy/maxE(),ec=er>.5?'#6ccf4a':er>.2?'#e8c25a':'#e05a4a';
+  if(TOUCH){txt('⚡',128,105,'#ffd98a',14,true);ctx.fillStyle='#2a1b12';ctx.fillRect(148,93,100,12);ctx.fillStyle=ec;ctx.fillRect(148,93,100*er,12)}
+  // цель и заказ
+  const lines=[];if(GOALS[st.goal])lines.push(...wrap('Цель: '+GOALS[st.goal].t,222,14).map(t=>[t,'#fff3d6']));
+  if(st.order)lines.push(...wrap(`Заказ: ${orderName()} ${Math.min(orderHave(),st.order.n)}/${st.order.n}`,222,14).map(t=>[t,orderHave()>=st.order.n?'#9fff8a':'#ffd98a']));
+  if(lines.length){box(12,124,250,lines.length*20+14);lines.forEach(([t,c],i)=>txt(t,26,145+i*20,c,14,true))}
+  ctx.restore();
+  if(!TOUCH){const eh=160,ex=w-50,ey=h-eh-24;box(ex-8,ey-26,44,eh+40);txt('Э',ex+7,ey-7,'#ffd98a',15,true);
+    ctx.fillStyle='#2a1b12';ctx.fillRect(ex,ey,28,eh);ctx.fillStyle=ec;ctx.fillRect(ex,ey+eh*(1-er),28,eh*er)}
   // рюкзак
   const items=[];for(const k of CROP_KEYS)if(st.inv.crops[k])items.push(['p_'+k,st.inv.crops[k]]);for(const k of ['egg','gegg','shard','hay'])if(st.inv[k])items.push([k,st.inv[k]]);
-  if(items.length){const bw=Math.min(items.length,4)*58+16,bh=Math.ceil(items.length/4)*44+34,bx=w-bw-12;box(bx,12,bw,bh);txt('Рюкзак',bx+12,34,'#ffd98a',14,true);
-    items.forEach(([ic,n],i)=>{const ix=bx+10+(i%4)*58,iy=40+Math.floor(i/4)*44;ctx.drawImage(ICON[ic],ix,iy,36,36);txt(String(n),ix+36,iy+34,'#fff',14,true)})}
+  if(items.length){const cols=w<560?3:4,side=TOUCH&&h<620,by=TOUCH?SAFE_T+(side?12:64/ZC):12,bw=Math.max(80,Math.min(items.length,cols)*58+16),bh=Math.ceil(items.length/cols)*44+34,bx=w-bw-12-(side?58/ZC:0);box(bx,by,bw,bh);txt('Рюкзак',bx+12,by+22,'#ffd98a',14,true);
+    items.forEach(([ic,n],i)=>{const ix=bx+10+(i%cols)*58,iy=by+28+Math.floor(i/cols)*44;ctx.drawImage(ICON[ic],ix,iy,36,36);txt(String(n),ix+36,iy+34,'#fff',14,true)})}
   // хотбар
   const sw=64,n=HOT.length,hx=(w-n*sw)/2,hy=h-sw-16;hotRects=[];box(hx-8,hy-8,n*sw+16,sw+16);
   HOT.forEach((it,i)=>{const x=hx+i*sw,y=hy;hotRects.push({x,y,w:sw,h:sw,i});
@@ -560,22 +674,24 @@ function drawHUD(){
     const ic=it==='seeds'?ICON['s_'+st.seedSel]:it==='can'?ICON['can'+st.upg.can]:ICON[it];ctx.drawImage(ic,x+8,y+8,48,48);
     txt(String(i+1),x+7,y+18,'#c7b48f',12,true);
     if(it==='seeds')txt(String(st.inv.seeds[st.seedSel]||0),x+40,y+58,'#fff',14,true);
-    if(it==='bun')txt(String(st.inv.bun),x+44,y+58,'#fff',14,true);
+    if(it==='bun'||it==='spr')txt(String(st.inv[it]),x+44,y+58,'#fff',14,true);
     if(it==='can'){ctx.fillStyle='#1a2a3a';ctx.fillRect(x+8,y+54,48,5);ctx.fillStyle='#5fb0ff';ctx.fillRect(x+8,y+54,48*st.water/canCap(),5)}});
-  const it=HOT[st.sel];let label=HOT_NAMES[it];if(it==='seeds')label=`Семена: ${CROPS[st.seedSel].name} ×${st.inv.seeds[st.seedSel]||0}  (Q — сменить)`;if(it==='can')label=`Лейка: ${st.water}/${canCap()}`;
+  const it=HOT[st.sel];let label=HOT_NAMES[it];if(it==='seeds')label=`Семена: ${CROPS[st.seedSel].name} ×${st.inv.seeds[st.seedSel]||0}${TOUCH?' · нажми ещё раз':'  (Q — сменить)'}`;if(it==='can')label=`Лейка: ${st.water}/${canCap()}`;
   ctx.textAlign='center';txt(label,w/2,hy-16,'#fff3d6',15,true);
   const tg=interactTarget(),f=facing();let hint='';
   if(tg)hint={house:'E — Лечь спать',box:'E — Ящик для продажи',shop:'E — Лавка тётушки Ольхи',coop:'E — Курятник',shard:'E — Подобрать звёздный осколок',ripe:'E — Собрать урожай'}[tg.kind];
   else if(it==='can'&&inMap(f.x,f.y)&&map[idx(f.x,f.y)]===WATER)hint='Пробел — Набрать воды';
-  if(hint)txt(hint,w/2,hy-40,'#ffd98a',16,true);
-  toasts.forEach((t,i)=>{ctx.globalAlpha=Math.min(1,t.life);ctx.font='bold 16px "Segoe UI",sans-serif';const tw=ctx.measureText(t.t).width+32;ctx.textAlign='left';box(w/2-tw/2,16+i*44,tw,36);ctx.textAlign='center';txt(t.t,w/2,40+i*44,'#fff3d6',16,true)});
-  ctx.globalAlpha=1;ctx.textAlign='left';txt('H — справка',w-110,h-4,'#c7b48f',12);
+  if(hint&&!TOUCH)txt(hint,w/2,hy-40,'#ffd98a',16,true);
+  let ty=w<700?SAFE_T+(TOUCH?232:200):16;
+  for(const t of toasts){const L=wrap(t.t,Math.min(w-60,560),16),bh=L.length*21+15;ctx.globalAlpha=Math.min(1,t.life);const tw=Math.max(...L.map(l=>ctx.measureText(l).width))+32;
+    ctx.textAlign='left';box(w/2-tw/2,ty,tw,bh);ctx.textAlign='center';L.forEach((l,i)=>txt(l,w/2,ty+24+i*21,'#fff3d6',16,true));ty+=bh+8}
+  ctx.globalAlpha=1;ctx.textAlign='left';if(!TOUCH)txt('H — справка',w-110,h-4,'#c7b48f',12);
 }
 
 // ===== Старт =====
 newState();syncChickens();openTitle();
 let last=performance.now();
-function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(st&&!isOpen())update(dt);render(now/1000);requestAnimationFrame(frame)}
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(st&&!isOpen())update(dt);render(now/1000);updateAct();requestAnimationFrame(frame)}
 requestAnimationFrame(frame);
 </script>
 </body>
